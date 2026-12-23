@@ -16,6 +16,12 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Type traits for buses.
+//!
+//! This module defines type traits for managing the large number of
+//! type parameters and the complex relationships among them that
+//! would otherwise be required for buses.
+
 use std::convert::Infallible;
 use std::fmt::Debug;
 use std::fmt::Display;
@@ -70,17 +76,30 @@ use constellation_streams::stream::RefCellStreamError;
 use constellation_streams::threads::dispatch::DispatchThreadCtx;
 use constellation_streams::threads::poll::PollThreadCtx;
 
-/// XXX Refactor to remove the stream instance from AuthNChan, then we
-/// can get rid of a lot of the stray types in here.
+// XXX Refactor to remove the stream instance from AuthNChan, then we
+// can get rid of a lot of the stray types in here.
+
+/// Type trait for unicast datagram bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait UnicastDatagramBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type OutMsg: Clone;
+    /// Type of inbound messages.
     type InMsg;
+    /// Type of wrapped inbound messages.
     type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Display + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -89,8 +108,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](UnicastDatagramBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](UnicastDatagramBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -108,6 +132,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](UnicastDatagramBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -159,6 +185,7 @@ where
             CancelBatchError = RefCellStreamError<Infallible>,
             FinishBatchError = RefCellStreamError<Infallible>
         > + PullStream<Self::Wrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Create<Config = Self::MsgAuthConfig>
         + MsgAuthN<
             Self::InMsg,
@@ -167,20 +194,36 @@ where
             AuthNMsg = Self::AuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](UnicastDatagramBusTypes::MsgAuth).
     type MsgAuthConfig: Send;
+    /// Type of message encoders.
     type Encoder: Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg>;
+    /// Type of configuration objects for
+    /// [`Encoder`](UnicastDatagramBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating an
+    /// [`Encoder`](UnicastDatagramBusTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>;
+    /// Type of configuration objects for
+    /// [`Decoder`](UnicastDatagramBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Decoder`](UnicastDatagramBusTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -188,8 +231,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](UnicastDatagramBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](UnicastDatagramBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -197,13 +247,23 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](UnicastDatagramBusTypes::UDP).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](UnicastDatagramBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<Config = Self::EpochsConfig>
         + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](UnicastDatagramBusTypes::Epochs).
     type EpochsConfig: Default + Send;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             PollThreadCtx<
                 Self::SessionPrin,
@@ -224,36 +284,65 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](UnicastDatagramBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message receivers.
     type Recv: AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg> + Send;
+    /// Type of message outboxes.
     type Msgs: PrivateMsgs<Self::OutMsg> + Send;
 }
 
+/// Type trait for unicast large object bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait UnicastLargeObjBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type OutMsg: Clone + Send;
+    /// Type of inbound messages.
     type InMsg: Send;
+    /// Type of wrapped inbound messages.
     type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Debug + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Clone + Debug + Display + Eq + Hash + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>
         + AuthNedDestruct<Self::MsgPrin, Self::InMsg>;
+    /// Type of hash algorithm.
     type Hash: Clone
         + Default
         + Create<Config = Self::HashConfig, CreateError = Self::HashCreateError>
         + HashAlgo<HashID = Self::HashID>
         + Send;
+    /// Type of hash IDs.
     type HashID: Clone + Debug + Display + Eq + Hash + HashID + Send;
+    /// Type of configuration objects for
+    /// [`Hash`](UnicastLargeObjBusTypes::Hash).
     type HashConfig: Default;
+    /// Type of errors that can occur creating a
+    /// [`Hash`](UnicastLargeObjBusTypes::Hash).
     type HashCreateError: Debug + Display;
+    /// Type of ID generators.
     type IDs: Create<Config = Self::IDsConfig, CreateError = Self::IDsCreateError>
         + Iterator<Item = LargeObjID>
         + Send;
+    /// Type of configuration objects for
+    /// [`IDs`](UnicastLargeObjBusTypes::IDs).
     type IDsConfig: Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`IDs`](UnicastLargeObjBusTypes::IDs).
     type IDsCreateError: Debug + Display;
+    /// Type of wrapped large object messages.
     type LargeObjWrapper;
+    /// Type of authenticated large object messages.
     type LargeObjAuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of message authenticators for large object protocol messages.
     type LargeObjMsgAuth: Create<Config = Self::LargeObjMsgAuthConfig>
         + MsgAuthN<
             LargeObjMsg<Self::HashID>,
@@ -262,7 +351,10 @@ where
             AuthNMsg = Self::LargeObjAuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`LargeObjMsgAuth`](UnicastLargeObjBusTypes::LargeObjMsgAuth).
     type LargeObjMsgAuthConfig: Send;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -271,8 +363,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](UnicastLargeObjBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](UnicastLargeObjBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -283,6 +380,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](UnicastLargeObjBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -355,6 +454,7 @@ where
                 >
             >
         > + PullStream<Self::LargeObjWrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Create<
             Config = Self::MsgAuthConfig,
             CreateError = Self::MsgAuthCreateError
@@ -366,25 +466,44 @@ where
             SessionPrin = Self::SessionPrin,
             Error = Self::MsgAuthError
         > + Send;
+    /// Type of message authentication errors for
+    /// [`MsgAuth`](UnicastLargeObjBusTypes::MsgAuth).
     type MsgAuthError: Debug + Display + ScopedError;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](UnicastLargeObjBusTypes::MsgAuth).
     type MsgAuthConfig: Send;
+    /// Type of errors that can occur creating a
+    /// [`MsgAuth`](UnicastLargeObjBusTypes::MsgAuth).
     type MsgAuthCreateError: Debug + Display;
+    /// Type of message encoders.
     type Encoder: Clone
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg, EncodeError = Self::EncodeError>
         + Send;
+    /// Type of configuration objects for
+    /// [`Encoder`](UnicastLargeObjBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur encoding messages.
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>
         + Send;
+    /// Type of configuration objects for
+    /// [`Decoder`](UnicastLargeObjBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Decoder`](UnicastLargeObjBusTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -392,8 +511,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](UnicastLargeObjBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](UnicastLargeObjBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -401,13 +527,23 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](UnicastLargeObjBusTypes::Unix).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](UnicastLargeObjBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<Config = Self::EpochsConfig>
         + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](UnicastLargeObjBusTypes::Epochs).
     type EpochsConfig: Default + Send;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             PollThreadCtx<
                 Self::SessionPrin,
@@ -428,20 +564,36 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](UnicastLargeObjBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message receivers.
     type Recv: Clone + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg> + Send;
+    /// Type of message outboxes.
     type Msgs: LargeObjMsgs<Self::Hash, Self::OutMsg> + Send;
 }
 
+/// Type trait for multicast datagram bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait MulticastDatagramBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type OutMsg: Clone;
+    /// Type of inbound messages.
     type InMsg;
+    /// Type of wrapped inbound messages.
     type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Display + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -450,8 +602,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](MulticastDatagramBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](MulticastDatagramBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -469,6 +626,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](MulticastDatagramBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -522,6 +681,7 @@ where
             CancelBatchError = RefCellStreamError<Infallible>,
             FinishBatchError = RefCellStreamError<Infallible>
         > + PullStream<Self::Wrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Create<Config = Self::MsgAuthConfig>
         + MsgAuthN<
             Self::InMsg,
@@ -530,20 +690,36 @@ where
             AuthNMsg = Self::AuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](MulticastDatagramBusTypes::MsgAuth).
     type MsgAuthConfig: Send;
+    /// Type of message encoders.
     type Encoder: Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg>;
+    /// Type of configuration objects for
+    /// [`Encoder`](MulticastDatagramBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating an
+    /// [`Encoder`](MulticastDatagramBusTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>;
+    /// Type of configuration objects for
+    /// [`Decoder`](MulticastDatagramBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Decoder`](MulticastDatagramBusTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -551,8 +727,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](MulticastDatagramBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](MulticastDatagramBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -560,13 +743,23 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](MulticastDatagramBusTypes::UDP).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](MulticastDatagramBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<Config = Self::EpochsConfig>
         + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](MulticastDatagramBusTypes::Epochs).
     type EpochsConfig: Default + Send;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             PollThreadCtx<
                 Self::SessionPrin,
@@ -587,36 +780,65 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](MulticastDatagramBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message receivers.
     type Recv: AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg> + Send;
+    /// Type of message outboxes.
     type Msgs: SharedMsgs<MulticastStreamIdx, Self::OutMsg> + Send;
 }
 
+/// Type trait for multicast large object bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait MulticastLargeObjBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type OutMsg: Clone + Send;
+    /// Type of inbound messages.
     type InMsg: Send;
+    /// Type of wrapped inbound messages.
     type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Debug + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Clone + Debug + Display + Eq + Hash + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>
         + AuthNedDestruct<Self::MsgPrin, Self::InMsg>;
+    /// Type of hash algorithm.
     type Hash: Clone
         + Default
         + Create<Config = Self::HashConfig, CreateError = Self::HashCreateError>
         + HashAlgo<HashID = Self::HashID>
         + Send;
+    /// Type of hash IDs.
     type HashID: Clone + Debug + Display + Eq + Hash + HashID + Send;
+    /// Type of configuration objects for
+    /// [`Hash`](MulticastLargeObjBusTypes::Hash).
     type HashConfig: Default;
+    /// Type of errors that can occur creating a
+    /// [`Hash`](MulticastLargeObjBusTypes::Hash).
     type HashCreateError: Debug + Display;
+    /// Type of ID generators.
     type IDs: Create<Config = Self::IDsConfig, CreateError = Self::IDsCreateError>
         + Iterator<Item = LargeObjID>
         + Send;
+    /// Type of configuration objects for
+    /// [`IDs`](MulticastLargeObjBusTypes::IDs).
     type IDsConfig: Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`IDs`](MulticastLargeObjBusTypes::IDs).
     type IDsCreateError: Debug + Display;
+    /// Type of wrapped large object messages.
     type LargeObjWrapper;
+    /// Type of authenticated large object messages.
     type LargeObjAuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of message authenticators for large object protocol messages.
     type LargeObjMsgAuth: Create<Config = Self::LargeObjMsgAuthConfig>
         + MsgAuthN<
             LargeObjMsg<Self::HashID>,
@@ -625,7 +847,10 @@ where
             AuthNMsg = Self::LargeObjAuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`LargeObjMsgAuth`](MulticastLargeObjBusTypes::LargeObjMsgAuth).
     type LargeObjMsgAuthConfig: Send;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -634,8 +859,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](MulticastLargeObjBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](MulticastLargeObjBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -646,6 +876,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](MulticastLargeObjBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -720,6 +952,7 @@ where
                 >
             >
         > + PullStream<Self::LargeObjWrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Create<
             Config = Self::MsgAuthConfig,
             CreateError = Self::MsgAuthCreateError
@@ -731,25 +964,43 @@ where
             SessionPrin = Self::SessionPrin,
             Error = Self::MsgAuthError
         > + Send;
+    /// Type of message authentication errors for
+    /// [`MsgAuth`](MulticastLargeObjBusTypes::MsgAuth).
     type MsgAuthError: Debug + Display + ScopedError;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](MulticastLargeObjBusTypes::MsgAuth).
     type MsgAuthConfig: Send;
+    /// Type of errors that can occur creating a
+    /// [`MsgAuth`](MulticastLargeObjBusTypes::MsgAuth).
     type MsgAuthCreateError: Debug + Display;
+    /// Type of message encoders.
     type Encoder: Clone
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg, EncodeError = Self::EncodeError>
         + Send;
+    /// Type of configuration objects for
+    /// [`Encoder`](MulticastLargeObjBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur encoding messages.
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>
         + Send;
+    /// Type of configuration objects for
+    /// [`Decoder`](MulticastLargeObjBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur decoding messages.
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -757,8 +1008,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](MulticastLargeObjBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](MulticastLargeObjBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -766,13 +1024,23 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](MulticastLargeObjBusTypes::Unix).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](MulticastLargeObjBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<Config = Self::EpochsConfig>
         + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](MulticastLargeObjBusTypes::Epochs).
     type EpochsConfig: Default + Send;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash + Send;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             PollThreadCtx<
                 Self::SessionPrin,
@@ -793,26 +1061,47 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](MulticastLargeObjBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message receivers.
     type Recv: Clone + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg> + Send;
+    /// Type of message outboxes.
     type Msgs: LargeObjMsgs<Self::Hash, Self::OutMsg> + Send;
 }
 
+/// Type trait for
+/// [`SessionDispatch`](crate::bus::dispatch::SessionDispatch).
 pub trait SessionDispatchTypes {
+    /// Type of session principals.
     type SessionPrin: Display + Send + Sync;
+    /// Type of message outboxes.
     type Msgs: Send;
+    /// Type of message receivers.
     type Recv: Send;
 }
 
+/// Type trait for dispatch datagram bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait DispatchDatagramBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type InMsg: Send;
+    /// Type of inbound messages.
     type OutMsg: Clone + Send;
+    /// Type of wrapped inbound messages.
     type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Display + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -821,8 +1110,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](DispatchDatagramBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](DispatchDatagramBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -840,6 +1134,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](DispatchDatagramBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -889,6 +1185,7 @@ where
             CancelBatchError = RefCellStreamError<Infallible>,
             FinishBatchError = RefCellStreamError<Infallible>
         > + PullStream<Self::Wrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Clone
         + Create<
             Config = Self::MsgAuthConfig,
@@ -900,21 +1197,38 @@ where
             AuthNMsg = Self::AuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](DispatchDatagramBusTypes::MsgAuth).
     type MsgAuthConfig: Clone + Send;
+    /// Type of errors that can occur creating a
+    /// [`MsgAuth`](DispatchDatagramBusTypes::MsgAuth).
     type MsgAuthCreateError: Debug + Display + ScopedError;
+    /// Type of message encoders.
     type Encoder: Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg>;
+    /// Type of configuration objects for
+    /// [`Encoder`](DispatchDatagramBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur creating an
+    /// [`Encoder`](DispatchDatagramBusTypes::Encoder).
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>;
+    /// Type of configuration objects for
+    /// [`Decoder`](DispatchDatagramBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// [`Decoder`](DispatchDatagramBusTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -922,8 +1236,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](DispatchDatagramBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](DispatchDatagramBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -931,16 +1252,28 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](DispatchDatagramBusTypes::UDP).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](DispatchDatagramBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<
             Config = Self::EpochsConfig,
             CreateError = Self::EpochsCreateError
         > + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](DispatchDatagramBusTypes::Epochs).
     type EpochsConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Epochs`](DispatchDatagramBusTypes::Epochs).
     type EpochsCreateError: Debug + Display + ScopedError;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             DispatchThreadCtx<
                 CompoundFarChannels<
@@ -960,12 +1293,18 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](DispatchDatagramBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message outboxes.
     type Msgs: PrivateMsgs<Self::OutMsg> + Send;
+    /// Type of errors that can occur receiving messages.
     type RecvError: Debug + Display + ScopedError;
+    /// Type of message receivers.
     type Recv: 'static
         + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg, RecvError = Self::RecvError>
         + Send;
+    /// Type trait for the dispatcher.
     type DispTypes: SessionDispatchTypes<
             SessionPrin = Self::SessionPrin,
             Msgs = Self::Msgs,
@@ -973,31 +1312,56 @@ where
         >;
 }
 
+/// Type trait for dispatch large-object bus types.
+///
+/// # Type Parameters
+///
+/// - `Ctx`: Type of contexts.
 pub trait DispatchLargeObjBusTypes<Ctx>
 where
     Ctx: 'static + NSNameCachesCtx + Send {
+    /// Type of outbound messages.
     type InMsg: Send;
+    /// Type of inbound messages.
     type OutMsg: Clone + Send;
+    /// Type of wrapped inbound messages.
+    type Wrapper;
+    /// Type of message principals.
     type MsgPrin: Clone + Debug + Display + Eq + Hash;
+    /// Type of session principals.
     type SessionPrin: Clone + Debug + Display + Eq + Hash + Send + Sync;
+    /// Type of authenticated messages.
     type AuthNMsg: AuthNed<Self::MsgPrin>
         + AuthNedDestruct<Self::MsgPrin, Self::InMsg>;
-    type Wrapper;
+    /// Type of hash algorithm.
     type Hash: Clone
         + Default
         + Create<Config = Self::HashConfig, CreateError = Self::HashCreateError>
         + HashAlgo<HashID = Self::HashID>
         + Send;
+    /// Type of hash IDs.
     type HashID: Clone + Debug + Display + Eq + Hash + HashID + Send;
+    /// Type of configuration objects for
+    /// [`Hash`](DispatchLargeObjBusTypes::Hash).
     type HashConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating a
+    /// [`Hash`](DispatchLargeObjBusTypes::Hash).
     type HashCreateError: Debug + Display + ScopedError;
+    /// Type of ID generators.
     type IDs: Create<Config = Self::IDsConfig, CreateError = Self::IDsCreateError>
         + Iterator<Item = LargeObjID>
         + Send;
+    /// Type of configuration objects for
+    /// [`IDs`](DispatchLargeObjBusTypes::IDs).
     type IDsConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`IDs`](DispatchLargeObjBusTypes::IDs).
     type IDsCreateError: Debug + Display + ScopedError;
+    /// Type of wrapped large object messages.
     type LargeObjWrapper;
+    /// Type of authenticated large object messages.
     type LargeObjAuthNMsg: AuthNed<Self::MsgPrin>;
+    /// Type of message authenticators for large object protocol messages.
     type LargeObjMsgAuth: Create<
             Config = Self::LargeObjMsgAuthConfig,
             CreateError = Self::LargeObjMsgAuthCreateError
@@ -1008,8 +1372,13 @@ where
             AuthNMsg = Self::LargeObjAuthNMsg,
             SessionPrin = Self::SessionPrin
         >;
+    /// Type of configuration objects for
+    /// [`LargeObjMsgAuth`](DispatchLargeObjBusTypes::LargeObjMsgAuth).
     type LargeObjMsgAuthConfig: Clone + Send;
+    /// Type of errors that can occur creating a
+    /// [`LargeObjMsgAuth`](DispatchLargeObjBusTypes::LargeObjMsgAuth).
     type LargeObjMsgAuthCreateError: Debug + Display + ScopedError;
+    /// Type of session authenticators.
     type SessionAuth: CreateWithParam<bool, Config = Self::SessionAuthConfig>
         + SessionAuthN<
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -1018,8 +1387,13 @@ where
             Param = (),
             NegotiateError = Self::SessionAuthNError
         >;
+    /// Type of configuration objects for
+    /// [`SessionAuth`](DispatchLargeObjBusTypes::SessionAuth).
     type SessionAuthConfig: Clone + Send;
+    /// Type of errors that can occur in session authentication.
     type SessionAuthNError: ScopedError;
+    /// Type of authenticated sessions produced by
+    /// [`SessionAuth`](DispatchLargeObjBusTypes::SessionAuth).
     type AuthNSession: AuthNedMap<
             Self::SessionPrin,
             CompoundFlow<Self::Unix, Self::UDP>,
@@ -1030,6 +1404,8 @@ where
             LocalAddr = CompoundFarChannelAddr
         > + Read
         + Write;
+    /// Type of authenticated channels produced by
+    /// [`SessionAuth`](DispatchLargeObjBusTypes::SessionAuth).
     type AuthNChan: Clone
         + AuthNed<Self::SessionPrin>
         + AuthNedDestruct<
@@ -1099,6 +1475,7 @@ where
                 >
             >
         > + PullStream<Self::LargeObjWrapper>;
+    /// Type of message authenticators.
     type MsgAuth: Clone
         + Create<
             Config = Self::MsgAuthConfig,
@@ -1111,25 +1488,44 @@ where
             SessionPrin = Self::SessionPrin,
             Error = Self::MsgAuthError
         > + Send;
+    /// Type of message authentication errors for
+    /// [`MsgAuth`](DispatchLargeObjBusTypes::MsgAuth).
     type MsgAuthError: Debug + Display + ScopedError;
+    /// Type of configuration objects for
+    /// [`MsgAuth`](DispatchLargeObjBusTypes::MsgAuth).
     type MsgAuthConfig: Clone + Send;
+    /// Type of errors that can occur creating a
+    /// [`MsgAuth`](DispatchLargeObjBusTypes::MsgAuth).
     type MsgAuthCreateError: Debug + Display + ScopedError;
+    /// Type of message encoders.
     type Encoder: Clone
         + Create<
             Config = Self::EncoderConfig,
             CreateError = Self::EncoderCreateError
         > + Encoder<Self::OutMsg, EncodeError = Self::EncodeError>
         + Send;
+    /// Type of configuration objects for
+    /// [`Encoder`](DispatchLargeObjBusTypes::Encoder).
     type EncoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur encoding messages.
     type EncodeError: Debug + Display + ScopedError;
+    /// Type of errors that can occur encoding messages.
     type EncoderCreateError: Debug + Display + ScopedError;
+    /// Type of message decoders.
     type Decoder: Create<
             Config = Self::DecoderConfig,
             CreateError = Self::DecoderCreateError
         > + Decoder<Self::Wrapper>
         + Send;
+    /// Type of configuration objects for
+    /// [`Decoder`](DispatchLargeObjBusTypes::Decoder).
     type DecoderConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Decoder`](DispatchLargeObjBusTypes::Decoder).
     type DecoderCreateError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// Unix sockets.
     type Unix: DatagramXfrmCreate<
             Addr = UnixSocketPath,
             CreateParam = Self::UnixConfig,
@@ -1137,8 +1533,15 @@ where
             PeerAddr = UnixSocketPath,
             LocalAddr = UnixSocketPath
         >;
+    /// Type of configuration objects for
+    /// [`Unix`](DispatchLargeObjBusTypes::Unix).
     type UnixConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`Unix`](DispatchLargeObjBusTypes::Unix).
     type UnixError: Debug + Display + ScopedError;
+    /// Type of
+    /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
+    /// UDP sockets.
     type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
@@ -1146,16 +1549,28 @@ where
             PeerAddr = SocketAddr,
             LocalAddr = SocketAddr
         >;
+    /// Type of configuration objects for
+    /// [`UDP`](DispatchLargeObjBusTypes::Unix).
     type UDPConfig: Clone + Default + Send;
+    /// Type of errors that can occur transforming datagrams with
+    /// [`UDP`](DispatchLargeObjBusTypes::UDP).
     type UDPError: Debug + Display + ScopedError;
+    /// Type of epoch IDs.
     type Epoch: Clone + Debug + Default + Display + Eq + Hash;
+    /// Type of epoch ID generators.
     type Epochs: Create<
             Config = Self::EpochsConfig,
             CreateError = Self::EpochsCreateError
         > + Iterator<Item = Self::Epoch>;
+    /// Type of configuration objects for
+    /// [`Epochs`](DispatchLargeObjBusTypes::Epochs).
     type EpochsConfig: Clone + Default + Send;
+    /// Type of errors that can occur creating an
+    /// [`Epochs`](DispatchLargeObjBusTypes::Epochs).
     type EpochsCreateError: Debug + Display + ScopedError;
+    /// Type of resolvable names.
     type Origin: Clone + Debug + Display + Eq + Hash;
+    /// Type of name resolvers.
     type Resolver: AddrsCreate<
             DispatchThreadCtx<
                 CompoundFarChannels<
@@ -1175,13 +1590,19 @@ where
             OriginConfig = CompoundFarEndpoint,
             Config = Self::ResolverConfig
         >;
+    /// Type of configuration objects for
+    /// [`Resolver`](DispatchLargeObjBusTypes::Resolver).
     type ResolverConfig: Clone + Default + Send;
+    /// Type of message outboxes.
     type Msgs: LargeObjMsgs<Self::Hash, Self::OutMsg> + Send;
+    /// Type of errors that can occur receiving messages.
     type RecvError: Debug + Display + ScopedError;
+    /// Type of message receivers.
     type Recv: 'static
         + Clone
         + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg, RecvError = Self::RecvError>
         + Send;
+    /// Type trait for the dispatcher.
     type DispTypes: SessionDispatchTypes<
             SessionPrin = Self::SessionPrin,
             Msgs = Self::Msgs,

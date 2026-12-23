@@ -16,6 +16,18 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Multicast buses.
+//!
+//! This module provides datagram and large object multicast buses.
+//! These provide a high-level interface for communication at the
+//! application layer that requires only a
+//! [`PrivateMsgs`](constellation_common::net::PrivateMsgs) and
+//! [`AuthNMsgRecv`](constellation_auth::authn::AuthNMsgRecv).
+//!
+//! The details of communication, such as session management,
+//! selecting low-level channels, and retries are handled
+//! transparently by the bus internals.
+
 use std::fmt::Debug;
 use std::fmt::Display;
 use std::fmt::Formatter;
@@ -51,6 +63,10 @@ use crate::bus::types::MulticastLargeObjBusTypes;
 use crate::config::MulticastDatagramBusConfig;
 use crate::config::MulticastLargeObjBusConfig;
 
+/// Startup representation of a unicast datagram bus.
+///
+/// This is a multicast bus that sends and receives single-datagram
+/// messages.
 pub struct MulticastDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
@@ -77,6 +93,9 @@ where
     >
 }
 
+/// Runtime presence of a multicast datagram bus.
+///
+/// This permits the underlying thread to be joined.
 pub struct MulticastDatagramBus<Types, Ctx>
 where
     Types: MulticastDatagramBusTypes<Ctx>,
@@ -86,6 +105,10 @@ where
     poll_join: JoinHandle<()>
 }
 
+/// Startup representation of a multicast large-object bus.
+///
+/// This is a multicast bus that sends and receives large-object
+/// messages.
 pub struct MulticastLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
@@ -118,6 +141,9 @@ where
     parties: Vec<(MulticastStreamIdx, Types::SessionPrin)>
 }
 
+/// Runtime presence of a multicast large-object bus.
+///
+/// This permits the underlying thread to be joined.
 pub struct MulticastLargeObjBus<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
@@ -143,13 +169,35 @@ where
     ctx: PhantomData<Ctx>
 }
 
+/// Errors that can occur starting a [`MulticastLargeObjBus`].
 #[derive(Debug)]
 pub enum MulticastLargeObjBusCreateError<Hash, Auth, Proto, Parties> {
-    Hash { err: Hash },
-    Start { err: PollThreadStartError },
-    Auth { err: Auth },
-    Proto { err: Proto },
-    Parties { err: Parties }
+    /// Error occurred creating the hasher.
+    Hash {
+        /// The error that occurred creating the hasher.
+        err: Hash
+    },
+    /// Error occurred starting the polling thread.
+    Start {
+        /// The error that occurred creating the polling thread.
+        err: PollThreadStartError
+    },
+    /// Error occurred creating the authenticator.
+    Auth {
+        /// The error that occurred creating the authenticator.
+        err: Auth
+    },
+    /// Error occurred creating the large object protocol instance.
+    Proto {
+        /// The error that occurred creating the large object protocol
+        /// instance.
+        err: Proto
+    },
+    /// Error occurred setting the parties.
+    Parties {
+        /// The error that occurred setting the parties.
+        err: Parties
+    }
 }
 
 impl<Types, Ctx> MsgAuthNTypes<Types::InMsg> for BusMsgAuthNTypes<Types, Ctx>
@@ -199,6 +247,22 @@ where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Create a `MulticastDatagramBusStarter`.
+    ///
+    /// # Parameters
+    ///
+    /// - `config`: The configuration object.
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// # Return Value
+    ///
+    /// A tuple consisting of the following:
+    ///
+    /// 1. The new `MulticastDatagramBusStarter`.
+    ///
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: MulticastDatagramBusConfig<
             Types::SessionPrin,
@@ -239,6 +303,15 @@ where
         Ok((MulticastDatagramBusStarter { starter: starter }, notify))
     }
 
+    /// Start the bus.
+    ///
+    /// # Parameters
+    ///
+    /// - `recv`: The message receiver.
+    ///
+    /// - `msgs`: The message outbox.
+    ///
+    /// - `shutdown`: The [`ShutdownFlag`] to use to signal shutdown.
     pub fn start(
         self,
         recv: Types::Recv,
@@ -264,6 +337,7 @@ where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Join the underlying thread.
     pub fn cleanup(self) {
         debug!(target: "multicast-datagram-bus-cleanup",
                "joining poll thread");
@@ -280,6 +354,22 @@ where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Create a `MulticastLargeObjBusStarter`.
+    ///
+    /// # Parameters
+    ///
+    /// - `config`: The configuration object.
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// # Return Value
+    ///
+    /// A tuple consisting of the following:
+    ///
+    /// 1. The new `MulticastLargeObjBusStarter`.
+    ///
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: MulticastLargeObjBusConfig<
             Types::SessionPrin,
@@ -350,6 +440,15 @@ where
         ))
     }
 
+    /// Start the bus.
+    ///
+    /// # Parameters
+    ///
+    /// - `recv`: The message receiver.
+    ///
+    /// - `msgs`: The message outbox.
+    ///
+    /// - `shutdown`: The [`ShutdownFlag`] to use to signal shutdown.
     pub fn start(
         self,
         recv: Types::Recv,
@@ -429,6 +528,7 @@ where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Join the underlying thread.
     pub fn cleanup(self) {
         debug!(target: "multicast-large-obj-bus-cleanup",
                "joining poll thread");
