@@ -16,6 +16,21 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Dispatch buses.
+//!
+//! This module provides datagram and large object dispatch buses.
+//! These provide a high-level interface for communication at the
+//! application layer that requires only a [`Dispatch`].  Sessions are
+//! dispatched through this instance upon the first contact from each
+//! unique *counterparty* (not network address), and thereafter
+//! additional incoming channel-level sessions with that same
+//! counterparty are transparently added as options for sending and
+//! receiving messages.
+//!
+//! The details of communication, such as session management,
+//! selecting low-level channels, and retries are handled
+//! transparently by the bus internals.
+
 use std::fmt::Debug;
 use std::fmt::Display;
 use std::fmt::Formatter;
@@ -63,6 +78,9 @@ use crate::config::DispatchDatagramBusConfig;
 use crate::config::DispatchLargeObjBusConfig;
 
 /// Trait for application-level session dispatch.
+///
+/// This provides a simpler interface for dispatch threads than the
+/// one provided by the [`Dispatch`] trait.
 pub trait SessionDispatch<Types>
 where
     Types: SessionDispatchTypes {
@@ -75,10 +93,20 @@ where
     ///
     /// - `prin`: The principal for which the session is being created.
     ///
-    /// - `shutdown`: The [ShutdownFlag] from which to derive this session's
+    /// - `shutdown`: The [`ShutdownFlag`] from which to derive this session's
     ///   `ShutdownFlag`.
     ///
-    /// - `notify`: The [Notify] to use to signal available messages.
+    /// - `notify`: The [`Notify`] to use to signal available messages.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The [`ShutdownFlag`] to use to shutdown the associated session.
+    ///
+    /// 1. The outbound message mailbox.
+    ///
+    /// 1. The message receiver.
     fn session(
         &self,
         prin: &Types::SessionPrin,
@@ -87,6 +115,7 @@ where
     ) -> Result<(ShutdownFlag, Types::Msgs, Types::Recv), Self::SessionError>;
 }
 
+/// Errors that can occur dispatching a session on a [`DispatchDatagramBus`].
 #[derive(Debug)]
 pub enum DatagramDispatchError<Session, Stream, Auth> {
     /// Error acquiring session.
@@ -99,12 +128,14 @@ pub enum DatagramDispatchError<Session, Stream, Auth> {
         /// The error that occurred while creating the message authenticator.
         err: Auth
     },
-    /// Error while creating [DispatchSelector]s.
+    /// Error while creating [`DispatchSelector`]s.
     Stream {
-        /// The error that occurred while creating [StreamSelector]s.
+        /// The error that occurred while creating [`DispatchSelector`]s.
         err: Stream
     }
 }
+
+/// Errors that can occur dispatching a session on a [`DispatchLargeObjBus`].
 #[derive(Debug)]
 pub enum LargeObjDispatchError<Session, Stream, Hash, ProtoAuth, Auth, Proto> {
     /// Error acquiring session.
@@ -132,13 +163,17 @@ pub enum LargeObjDispatchError<Session, Stream, Hash, ProtoAuth, Auth, Proto> {
         /// The error that occurred while creating the hash algorithm.
         err: Hash
     },
-    /// Error while creating [DispatchSelector]s.
+    /// Error while creating [`DispatchSelector`]s.
     Stream {
-        /// The error that occurred while creating [StreamSelector]s.
+        /// The error that occurred while creating [`DispatchSelector`]s.
         err: Stream
     }
 }
 
+/// Startup representation of a datagram dispatch bus.
+///
+/// This is a dispatch bus that sends and receives single-datagram
+/// messages.
 pub struct DispatchDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
@@ -167,6 +202,12 @@ where
     >
 }
 
+// XXX These types should probably just go away, like they did for
+// poll thread and dispatch thread.
+
+/// Runtime presence of a dispatch datagram bus.
+///
+/// This permits the underlying thread to be joined.
 pub struct DispatchDatagramBus<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
@@ -176,6 +217,10 @@ where
     join_handle: JoinHandle<()>
 }
 
+/// Startup representation of a large-object dispatch bus.
+///
+/// This is a dispatch bus that sends and receives large-object
+/// messages.
 pub struct DispatchLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
@@ -208,6 +253,9 @@ where
     >
 }
 
+/// Runtime presence of a dispatch large-object bus.
+///
+/// This permits the underlying thread to be joined.
 pub struct DispatchLargeObjBus<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
@@ -334,7 +382,6 @@ where
         Types::MsgAuthCreateError
     >;
 
-    /// Obtain the components of a new private session.
     fn dispatch(
         &mut self,
         ctx: &mut DispatchThreadCtx<
@@ -427,7 +474,6 @@ where
         >
     >;
 
-    /// Obtain the components of a new private session.
     fn dispatch(
         &mut self,
         ctx: &mut DispatchThreadCtx<
@@ -506,6 +552,22 @@ where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Create a `DispatchDatagramBusStarter`.
+    ///
+    /// # Parameters
+    ///
+    /// - `config`: The configuration object.
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// # Return Value
+    ///
+    /// A tuple consisting of the following:
+    ///
+    /// 1. The new `DispatchDatagramBusStarter`.
+    ///
+    /// 1. The [`Notify`] to be used to alert the underlying thread of
+    ///    available messages.
     pub fn create(
         config: DispatchDatagramBusConfig<
             Types::SessionAuthConfig,
@@ -550,6 +612,17 @@ where
         ))
     }
 
+    /// Start the bus.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `SessionDisp`: Type of [`SessionDispatch`] instance.
+    ///
+    /// # Parameters
+    ///
+    /// - `session`: Session dispatcher.
+    ///
+    /// - `shutdown`: The [`ShutdownFlag`] to use to signal shutdown.
     pub fn start<SessionDisp>(
         self,
         session: SessionDisp,
@@ -587,6 +660,7 @@ where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Join the underlying thread.
     pub fn cleanup(self) {
         debug!(target: "dispatch-bus-cleanup",
                "joining pull streams");
@@ -603,6 +677,22 @@ where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Create a `DispatchLargeObjBusStarter`.
+    ///
+    /// # Parameters
+    ///
+    /// - `config`: The configuration object.
+    ///
+    /// - `ctx`: The context.
+    ///
+    /// # Return Value
+    ///
+    /// A tuple consisting of the following:
+    ///
+    /// 1. The new `DispatchLargeObjBusStarter`.
+    ///
+    /// 1. The [`Notify`] to be used to alert the underlying thread of
+    ///    available messages.
     pub fn create(
         config: DispatchLargeObjBusConfig<
             Types::HashConfig,
@@ -657,6 +747,17 @@ where
         ))
     }
 
+    /// Start the bus.
+    ///
+    /// # Type Parameters
+    ///
+    /// - `SessionDisp`: Type of [`SessionDispatch`] instance.
+    ///
+    /// # Parameters
+    ///
+    /// - `session`: Session dispatcher.
+    ///
+    /// - `shutdown`: The [`ShutdownFlag`] to use to signal shutdown.
     pub fn start<SessionDisp>(
         self,
         session: SessionDisp,
@@ -699,6 +800,7 @@ where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
     Ctx: 'static + NSNameCachesCtx + Send
 {
+    /// Join the underlying thread.
     pub fn cleanup(self) {
         debug!(target: "dispatch-bus-cleanup",
                "joining pull streams");

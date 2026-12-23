@@ -16,6 +16,65 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Transaction (Xact) protocol messages.
+//!
+//! This module defines the message structures for the transaction
+//! protocol.  This is the main protocol for peers, processors, and
+//! clients to communicate information about transactions.
+//!
+//! # Protocol
+//!
+//! Xact is a batch-based protocol with batches consisting of three
+//! groups of objects:
+//!
+//! - **Uncommitted Requests**: Transaction requests that have not been
+//!   committed by the consensus pool.  This typically represents
+//!   requests submitted by a client, or requests sent to a processor
+//!   that do not require a consens
+//!
+//! - **Committed Requests**: Transaction requests that have been
+//!   committed by the consensus pool.  This typically represents
+//!   rounds that are being submitted to processors for processing.
+//!
+//! - **Notifications**: Transaction status notifications.  Various
+//!   notifications about transaction status, sent to subscribers.
+//!
+//! Future versions of the protocol may constrain which of these can
+//! be sent between different parts of the system.
+//!
+//! ## Batch Representations
+//!
+//! Batches are represented by three types used by different roles in
+//! the Constellation system:
+//!
+//! - [`XactBlobBatch`]: A batch that represents requests as opaque
+//!   bytestrings.  This is used by peers, which do not need to
+//!   deseralize the contents (and indeed doing so would massively and
+//!   needlessly complicate the implementation, since the data format
+//!   is decided by the transaction processor).
+//!
+//! - [`XactHashBatch`]: A batch representation that includes the hash
+//!   of the serialized batch.  This is used by processors, which obtain
+//!   the hash as part of the deserialization process.
+//!
+//! - [`XactBatch`]: A batch representation that does not include the
+//!   hash.  This is used by clients, which obtain the hash during the
+//!   serialization process.
+//!
+//! ## Batch Component Representations
+//!
+//! The three batch components are represented by the following types:
+//!
+//! - Uncommitted requests are represented by [`XactUncommittedReq`]
+//!   or [`XactUncommittedHashReq`].
+//!
+//! - Committed requests are represented by an [`XactSealed`],
+//!   containing the data for an uncommitted request together with a
+//!   consensus seal object. (Consensus seals are not presently
+//!   implemented).
+//!
+//! - Notifications are represented by an [`XactNotify`] object.
+
 use std::array::TryFromSliceError;
 use std::convert::Infallible;
 use std::convert::TryFrom;
@@ -54,6 +113,7 @@ use crate::generated::xact::XactUncommittedEffectsHeader;
 use crate::generated::xact::XactUncommittedReqHeader;
 use crate::generated::xact::XactValueHeader;
 
+#[doc(hidden)]
 pub mod test;
 
 const XACT_UNCOMMITTED_REQ_HEADER_SIZE: usize = 55;
@@ -110,23 +170,48 @@ where
 }
 
 /// Valid combinations of effects for an uncommitted request.
+///
+/// This permits the visible side-effects for a transaction to be
+/// reported and constrained in advance, permitting execution
+/// optimizations.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum XactEffects<RoundID, Effects>
 where
     RoundID: Clone + From<u128> + Into<u128> {
     /// Effect constraints.
+    ///
+    /// This is a set of visible side-effects the transaction is
+    /// allowed to cause.
     Effects {
-        /// Whether or not this is a hard effect.
+        /// Whether or not this is a hard effect constraint.
+        ///
+        /// Hard effect constraints are binding, and will result in
+        /// runtime errors if violated.  Soft effect constraints
+        /// represent "optimization hints", and will not result in
+        /// runtime errors if violated.
         hard: bool,
         /// Raw data describing the effect, or `None` if there is none.
         effects: Effects
     },
     /// Hard no-effect constraint.
+    ///
+    /// This means that the transaction guarantees it causes no
+    /// visible effects, and violation of this constraint will result
+    /// in a runtime execution error.
     HardNone {
         /// Linearization point, if provided.
+        ///
+        /// This permits a no-effect transaction to specify a point in
+        /// time at which it takes place (the linearization point).
+        /// The range of valid linearization points is up to the
+        /// transaction class and its processors.
         when: Option<XactLinPoint<RoundID>>
     },
     /// Soft no-effect constraint.
+    ///
+    /// This means that a transaction purports to cause no visible
+    /// effects, but only as an optimization hint.  Violating this
+    /// constraint will *not* result in a runtime error.
     SoftNone
 }
 
@@ -291,6 +376,7 @@ where
         /// The linearization point assigned by consensus.
         when: XactLinPoint<RoundID>
     },
+    /// A transaction completed with success.
     Success {
         /// The linearization point at which the transaction was executed.
         when: XactLinPoint<RoundID>,
@@ -316,6 +402,11 @@ where
     state: XactNotifyState<RoundID, Res, Err>
 }
 
+/// A transaction batch request with detailed payload type information.
+///
+/// This is used by clients, which originate transactions.  This type
+/// does not carry a precomputed hash, as this is generated in the
+/// serialization process.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct XactBatch<RoundID, H, Seal, Payload, Effects, Res, Err>
 where
@@ -326,9 +417,19 @@ where
     notifies: Vec<XactNotify<RoundID, H, Res, Err>>
 }
 
+/// A transaction batch request with payloads represented as generic bytes.
+///
+/// This is used by peers, as they do not execute transactions
+/// themselves.
 pub type XactBlobBatch<RoundID, H, Seal> =
     XactHashBatch<RoundID, H, Seal, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>>;
 
+/// A transaction batch request with detailed payload type
+/// information, with a precomputed hash.
+///
+/// This is used by processors, which process transactions.  This type
+/// carries a precomputed hash, as this is generated when reading in
+/// the message.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct XactHashBatch<RoundID, H, Seal, Payload, Effects, Res, Err>
 where
@@ -341,10 +442,10 @@ where
     notifies: Vec<XactNotify<RoundID, H, Res, Err>>
 }
 
-/// A codec for [XactUncommittedReq]s that does not produce hashes upon
+/// A codec for [`XactUncommittedReq`]s that does not produce hashes upon
 /// decoding.
 ///
-/// This will only encode or decode [XactUncommittedReq]s, which do not
+/// This will only encode or decode [`XactUncommittedReq`]s, which do not
 /// have a hash. This is typically used by clients.
 #[derive(Clone)]
 pub struct XactUncommittedReqCodec<
@@ -363,10 +464,10 @@ pub struct XactUncommittedReqCodec<
     effect_codec: EffectCodec
 }
 
-/// A codec for [XactUncommittedHashReq]s that produces hashes upon
+/// A codec for [`XactUncommittedHashReq`]s that produces hashes upon
 /// decoding.
 ///
-/// This will only encode or decode [XactUncommittedHashReq]s, which
+/// This will only encode or decode [`XactUncommittedHashReq`]s, which
 /// have a hash. This is typically used by processors.
 #[derive(Clone)]
 pub struct XactUncommittedReqHashCodec<
@@ -389,10 +490,10 @@ pub struct XactUncommittedReqHashCodec<
     hash: H
 }
 
-/// A codec for [XactUncommittedHashReq]s that produces hashes upon
+/// A codec for [`XactUncommittedHashReq`]s that produces hashes upon
 /// decoding, but does not decode request effects or payloads
 ///
-/// This will only encode or decode [XactUncommittedHashReq]s, which
+/// This will only encode or decode [`XactUncommittedHashReq`]s, which
 /// have a hash, but will only allow `Vec<u8>` as the type for
 /// payloads and effects. This is typically used by peers.
 #[derive(Clone)]
@@ -406,7 +507,7 @@ where
     hash: H
 }
 
-/// A codec for [XactCommittedReq]s that decodes the payload and effects.
+/// A codec for [`XactCommittedReq`]s that decodes the payload and effects.
 ///
 /// This is typically used by clients and processors.
 #[derive(Clone)]
@@ -418,6 +519,9 @@ pub struct XactCommittedReqCodec<Payload, Effect, PayloadCodec, EffectCodec> {
     effect_codec: EffectCodec
 }
 
+/// A codec for [`XactCommittedRound`]s that decodes the payload and effects.
+///
+/// This is typically used by clients and processors.
 #[derive(Clone)]
 pub struct XactCommittedRoundCodec<
     RoundID,
@@ -444,6 +548,10 @@ pub struct XactCommittedRoundCodec<
     hash: H
 }
 
+/// A codec for [`XactCommittedRound`]s that treats the payload and
+/// effects as opaque bytestreams.
+///
+/// This is typically used by peers.
 #[derive(Clone)]
 pub struct XactCommittedRoundBlobCodec<RoundID, H, Seal, SealCodec>
 where
@@ -459,6 +567,10 @@ where
     hash: H
 }
 
+
+/// A codec for [`XactSealed`]s that decodes the payload and effects.
+///
+/// This is typically used by clients and processors.
 #[derive(Clone)]
 pub struct XactSealedCodec<Seal, Inner, SealCodec, InnerCodec> {
     inner: PhantomData<Inner>,
@@ -468,6 +580,10 @@ pub struct XactSealedCodec<Seal, Inner, SealCodec, InnerCodec> {
     seal_codec: SealCodec
 }
 
+/// A codec for [`XactSealed`]s that treats the payload and effects as
+/// opaque bytestreams.
+///
+/// This is typically used by peers.
 #[derive(Clone)]
 pub struct XactSealedBlobCodec<Inner, InnerCodec> {
     inner: PhantomData<Inner>,
@@ -475,6 +591,9 @@ pub struct XactSealedBlobCodec<Inner, InnerCodec> {
     inner_codec: InnerCodec
 }
 
+/// A codec for [`XactNotify`]s that decodes the payload and effects.
+///
+/// This is typically used by clients and processors.
 #[derive(Clone)]
 pub struct XactNotifyCodec<RoundID, H, Res, Err, ResCodec, ErrCodec>
 where
@@ -490,6 +609,10 @@ where
     hash: H
 }
 
+/// A codec for [`XactNotify`]s that treats the payload and effects as
+/// opaque bytestreams.
+///
+/// This is typically used by peers.
 #[derive(Clone)]
 pub struct XactNotifyBlobCodec<RoundID, H>
 where
@@ -501,6 +624,11 @@ where
     hash: H
 }
 
+/// A codec for [`XactBatch`]s that decodes the payload and effects
+/// that does not include a hash.
+///
+/// This is typically used by clients, which compute the hash during
+/// message encoding.
 #[derive(Clone)]
 pub struct XactBatchCodec<
     RoundID,
@@ -545,6 +673,11 @@ pub struct XactBatchCodec<
     notify_codec: XactNotifyCodec<RoundID, H, Res, Err, ResCodec, ErrCodec>
 }
 
+/// A codec for [`XactBatch`]s that decodes the payload and effects
+/// that includes a hash.
+///
+/// This is typically used by processors, which obtain the hash from
+/// decoding the message.
 #[derive(Clone)]
 pub struct XactHashBatchCodec<
     RoundID,
@@ -590,6 +723,10 @@ pub struct XactHashBatchCodec<
     notify_codec: XactNotifyCodec<RoundID, H, Res, Err, ResCodec, ErrCodec>
 }
 
+/// A codec for [`XactBatch`]s that treats the payload and effects as
+/// opaque bytestreams.
+///
+/// This is typically used by peers.
 #[derive(Clone)]
 pub struct XactBlobBatchCodec<RoundID, H, Seal, SealCodec>
 where
@@ -607,7 +744,7 @@ where
     notify_codec: XactNotifyBlobCodec<RoundID, H>
 }
 
-/// A codec for [XactCommittedReq]s that does not decode the payload
+/// A codec for [`XactCommittedReq`]s that does not decode the payload
 /// and effects.
 ///
 /// This is typically used by peers.
@@ -616,7 +753,7 @@ pub struct XactCommittedReqBlobCodec {
     req_codec: XactCommittedReqHeaderPERCodec
 }
 
-/// Errors that can occur creating an [XactUncommittedReqCodec].
+/// Errors that can occur creating an [`XactUncommittedReqCodec`].
 #[derive(Debug)]
 pub enum XactReqCodecCreateError<Payload, Effect> {
     /// Error occurred creating the payload codec.
@@ -631,8 +768,8 @@ pub enum XactReqCodecCreateError<Payload, Effect> {
     }
 }
 
-/// Errors that can occur decoding an [XactUncommittedReq] or
-/// [XactUncommittedHashReq].
+/// Errors that can occur decoding an [`XactUncommittedReq`] or
+/// [`XactUncommittedHashReq`].
 #[derive(Debug)]
 pub enum XactReqCodecDecodeError<Payload, Effects, Req> {
     /// Error occurred decoding the payload.
@@ -661,8 +798,8 @@ pub enum XactReqCodecDecodeError<Payload, Effects, Req> {
     TooShort
 }
 
-/// Errors that can occur encoding an [XactUncommittedReq] or
-/// [XactUncommittedHashReq].
+/// Errors that can occur encoding an [`XactUncommittedReq`] or
+/// [`XactUncommittedHashReq`].
 #[derive(Debug)]
 pub enum XactReqCodecEncodeError<Payload, Effects, Req> {
     /// Error occurred encoding the payload.
@@ -684,7 +821,7 @@ pub enum XactReqCodecEncodeError<Payload, Effects, Req> {
     TooShort
 }
 
-/// Errors that can occur creating an [XactCommittedRoundCodec].
+/// Errors that can occur creating an [`XactCommittedRoundCodec`].
 #[derive(Debug)]
 pub enum XactCommittedRoundCodecCreateError<Seal, Req> {
     /// Error occurred creating the seal codec.
@@ -699,7 +836,7 @@ pub enum XactCommittedRoundCodecCreateError<Seal, Req> {
     }
 }
 
-/// Errors that can occur in an [XactCommittedRoundCodec].
+/// Errors that can occur in an [`XactCommittedRoundCodec`].
 #[derive(Debug)]
 pub enum XactCommittedRoundCodecEncodeError<Header, Seal, Req> {
     /// Error occurred writing the header.
@@ -721,7 +858,7 @@ pub enum XactCommittedRoundCodecEncodeError<Header, Seal, Req> {
     TooShort
 }
 
-/// Errors that can occur in an [XactCommittedRoundCodec].
+/// Errors that can occur in an [`XactCommittedRoundCodec`].
 #[derive(Debug)]
 pub enum XactCommittedRoundCodecDecodeError<Header, Seal, Req> {
     /// Error occurred parsing the round ID.
@@ -755,7 +892,7 @@ pub enum XactCommittedRoundCodecDecodeError<Header, Seal, Req> {
     TooShort
 }
 
-/// Errors that can occur creating an [XactSealedCodec].
+/// Errors that can occur creating an [`XactSealedCodec`].
 #[derive(Debug)]
 pub enum XactSealedCodecCreateError<Seal, Inner> {
     /// Error occurred creating the seal codec.
@@ -770,7 +907,7 @@ pub enum XactSealedCodecCreateError<Seal, Inner> {
     }
 }
 
-/// Errors that can occur in an [XactSealedCodec].
+/// Errors that can occur in an [`XactSealedCodec`].
 #[derive(Debug)]
 pub enum XactSealedCodecError<Header, Seal, Inner> {
     /// Error occurred writing the header.
@@ -792,7 +929,7 @@ pub enum XactSealedCodecError<Header, Seal, Inner> {
     TooShort
 }
 
-/// Errors that can occur creating an [XactNotifyCodec].
+/// Errors that can occur creating an [`XactNotifyCodec`].
 #[derive(Debug)]
 pub enum XactNotifyCodecCreateError<Res, Err> {
     /// Error occurred creating the result codec.
@@ -807,7 +944,7 @@ pub enum XactNotifyCodecCreateError<Res, Err> {
     }
 }
 
-/// Errors that can occur in an [XactNotifyCodec].
+/// Errors that can occur in an [`XactNotifyCodec`].
 #[derive(Debug)]
 pub enum XactNotifyCodecEncodeError<Header, Res, Err> {
     /// Error occurred writing the header.
@@ -829,7 +966,7 @@ pub enum XactNotifyCodecEncodeError<Header, Res, Err> {
     TooShort
 }
 
-/// Errors that can occur in an [XactNotifyCodec].
+/// Errors that can occur in an [`XactNotifyCodec`].
 #[derive(Debug)]
 pub enum XactNotifyCodecDecodeError<Header, Res, Err> {
     /// Error occurred parsing the round ID.
@@ -863,7 +1000,7 @@ pub enum XactNotifyCodecDecodeError<Header, Res, Err> {
     TooShort
 }
 
-/// Errors that can occur creating an [XactBatchCodec].
+/// Errors that can occur creating an [`XactBatchCodec`].
 #[derive(Debug)]
 pub enum XactBatchCodecCreateError<Req, Committed, Notify> {
     /// Error occurred creating the uncommitted request codec.
@@ -883,7 +1020,7 @@ pub enum XactBatchCodecCreateError<Req, Committed, Notify> {
     }
 }
 
-/// Errors that can occur encoding in an [XactBatchCodec].
+/// Errors that can occur encoding in an [`XactBatchCodec`].
 #[derive(Debug)]
 pub enum XactBatchCodecEncodeError<Header, Req, Committed, Notify> {
     /// Error occurred writing the header.
@@ -908,7 +1045,7 @@ pub enum XactBatchCodecEncodeError<Header, Req, Committed, Notify> {
     }
 }
 
-/// Errors that can occur decoding in an [XactBatchCodec].
+/// Errors that can occur decoding in an [`XactBatchCodec`].
 #[derive(Debug)]
 pub enum XactBatchCodecDecodeError<Header, Req, Committed, Notify> {
     /// Error occurred writing the header.
@@ -931,15 +1068,28 @@ pub enum XactBatchCodecDecodeError<Header, Req, Committed, Notify> {
         /// The error that occurred creating the Notify request codec.
         err: Notify
     },
+    /// Error occurred decoding the hash data.
+    ///
+    /// This should normally never happen.
     Hash {
+        /// Error that occurred decoding out the hash data.
         err: TryFromSliceError
     },
+    /// Error occurred decoding the state.
     State {
+        /// The state data.
         err: Vec<u8>
     }
 }
 
 impl<H, Seal> XactConsensusSeal<H, Seal> {
+    /// Create a new `XactConsensusSeal` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `hashes`: The hashes in the batch.
+    ///
+    /// - `seals`: The set of seals from individual consensus nodes.
     #[inline]
     pub fn new(
         hashes: Vec<H>,
@@ -951,21 +1101,33 @@ impl<H, Seal> XactConsensusSeal<H, Seal> {
         }
     }
 
+    /// Get the number of hashes.
     #[inline]
     pub fn nhashes(&self) -> usize {
         self.hashes.len()
     }
 
+    /// Get the hashes.
     #[inline]
     pub fn hashes(&self) -> &[H] {
         &self.hashes
     }
 
+    /// Get the seals.
     #[inline]
-    pub fn seal(&self) -> &[Seal] {
+    pub fn seals(&self) -> &[Seal] {
         &self.seals
     }
 
+    /// Deconstruct an `XactConsensusSeal` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The hashes in the batch.
+    ///
+    /// 1. The set of seals from individual consensus nodes.
     #[inline]
     pub fn take(self) -> (Vec<H>, Vec<Seal>) {
         (self.hashes, self.seals)
@@ -975,6 +1137,15 @@ impl<H, Seal> XactConsensusSeal<H, Seal> {
 impl<RoundID, H, Seal, Payload, Effects>
     XactCommittedRound<RoundID, H, Seal, Payload, Effects>
 {
+    /// Create an `XactCommittedRound` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `round`: The round ID.
+    ///
+    /// - `seal`: The consensus seal for the round.
+    ///
+    /// - `reqs`: The request representing the round.
     #[inline]
     pub fn new(
         round: RoundID,
@@ -988,21 +1159,35 @@ impl<RoundID, H, Seal, Payload, Effects>
         }
     }
 
+    /// Get the round ID.
     #[inline]
     pub fn round(&self) -> &RoundID {
         &self.round
     }
 
+    /// Get the consensus seal.
     #[inline]
     pub fn seal(&self) -> Option<&XactConsensusSeal<H, Seal>> {
         self.seal.as_ref()
     }
 
+    /// Get the round.
     #[inline]
     pub fn reqs(&self) -> &[XactCommittedReq<Payload, Effects>] {
         &self.reqs
     }
 
+    /// Decompose an `XactCommittedRound` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The round ID.
+    ///
+    /// 1. The consensus seal for the round.
+    ///
+    /// 1. The request representing the round.
     #[inline]
     pub fn take(
         self
@@ -1016,6 +1201,21 @@ impl<RoundID, H, Seal, Payload, Effects>
 }
 
 impl<Payload, Effects> XactCommittedReq<Payload, Effects> {
+    /// Create an `XactCommittedReq` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `class`: The transaction class.
+    ///
+    /// - `version`: The transaction class version.
+    ///
+    /// - `instance`: The transaction class instance.
+    ///
+    /// - `idx`: The index of this request within the transaction.
+    ///
+    /// - `payload`: The request payload.
+    ///
+    /// - `effects`: The externally-visible effects.
     #[inline]
     pub fn new(
         class: Uuid,
@@ -1035,36 +1235,59 @@ impl<Payload, Effects> XactCommittedReq<Payload, Effects> {
         }
     }
 
+    /// Get the transaction class.
     #[inline]
     pub fn class(&self) -> &Uuid {
         &self.class
     }
 
+    /// Get the transaction class version.
     #[inline]
     pub fn version(&self) -> &Version {
         &self.version
     }
 
+    /// Get the transaction class instance.
     #[inline]
     pub fn instance(&self) -> u64 {
         self.instance
     }
 
+    /// Get the index of this request within its transaction.
     #[inline]
     pub fn idx(&self) -> usize {
         self.idx
     }
 
+    /// Get the externally-visible effects of the request.
     #[inline]
     pub fn effects(&self) -> Option<&XactCommittedEffects<Effects>> {
         self.effects.as_ref()
     }
 
+    /// Get the request payload.
     #[inline]
     pub fn payload(&self) -> &Payload {
         &self.payload
     }
 
+    /// Decompose an `XactCommittedReq` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The transaction class.
+    ///
+    /// 1. The transaction class version.
+    ///
+    /// 1. The transaction class instance.
+    ///
+    /// 1. The index of this request within the transaction.
+    ///
+    /// 1. The request payload.
+    ///
+    /// 1. The externally-visible effects.
     #[inline]
     pub fn take(
         self
@@ -1091,6 +1314,19 @@ impl<RoundID, Payload, Effects> XactUncommittedReq<RoundID, Payload, Effects>
 where
     RoundID: Clone + From<u128> + Into<u128>
 {
+    /// Create an `XactUncommittedReq` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `class`: The transaction class.
+    ///
+    /// - `version`: The transaction class version.
+    ///
+    /// - `instance`: The transaction class instance.
+    ///
+    /// - `payload`: The request payload.
+    ///
+    /// - `effects`: The externally-visible effects.
     #[inline]
     pub fn new(
         class: Uuid,
@@ -1108,31 +1344,51 @@ where
         }
     }
 
+    /// Get the transaction class.
     #[inline]
     pub fn class(&self) -> &Uuid {
         &self.class
     }
 
+    /// Get the transaction class version.
     #[inline]
     pub fn version(&self) -> &Version {
         &self.version
     }
 
+    /// Get the transaction class instance.
     #[inline]
     pub fn instance(&self) -> u64 {
         self.instance
     }
 
+    /// Get the externally-visible effects of the request.
     #[inline]
     pub fn effects(&self) -> &XactEffects<RoundID, Effects> {
         &self.effects
     }
 
+    /// Get the request payload.
     #[inline]
     pub fn payload(&self) -> &Payload {
         &self.payload
     }
 
+    /// Decompose an `XactUncommittedReq` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The transaction class.
+    ///
+    /// 1. The transaction class version.
+    ///
+    /// 1. The transaction class instance.
+    ///
+    /// 1. The request payload.
+    ///
+    /// 1. The externally-visible effects.
     #[inline]
     pub fn take(
         self
@@ -1153,6 +1409,21 @@ where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID
 {
+    /// Create an `XactUncommittedHashReq` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `hash`: The hash value
+    ///
+    /// - `class`: The transaction class.
+    ///
+    /// - `version`: The transaction class version.
+    ///
+    /// - `instance`: The transaction class instance.
+    ///
+    /// - `payload`: The request payload.
+    ///
+    /// - `effects`: The externally-visible effects.
     #[inline]
     pub fn new(
         hash: H,
@@ -1172,36 +1443,59 @@ where
         }
     }
 
-    #[inline]
-    pub fn class(&self) -> &Uuid {
-        &self.class
-    }
-
-    #[inline]
-    pub fn version(&self) -> &Version {
-        &self.version
-    }
-
-    #[inline]
-    pub fn instance(&self) -> u64 {
-        self.instance
-    }
-
+    /// Get the hash value.
     #[inline]
     pub fn hash(&self) -> &H {
         &self.hash
     }
 
+    /// Get the transaction class.
+    #[inline]
+    pub fn class(&self) -> &Uuid {
+        &self.class
+    }
+
+    /// Get the transaction class version.
+    #[inline]
+    pub fn version(&self) -> &Version {
+        &self.version
+    }
+
+    /// Get the transaction class instance.
+    #[inline]
+    pub fn instance(&self) -> u64 {
+        self.instance
+    }
+
+    /// Get the externally-visible effects of the request.
     #[inline]
     pub fn effects(&self) -> &XactEffects<RoundID, Effects> {
         &self.effects
     }
 
+    /// Get the request payload.
     #[inline]
     pub fn payload(&self) -> &Payload {
         &self.payload
     }
 
+    /// Decompose an `XactUncommittedHashReq` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The transaction class.
+    ///
+    /// 1. The transaction class version.
+    ///
+    /// 1. The transaction class instance.
+    ///
+    /// 1. The hash value
+    ///
+    /// 1. The request payload.
+    ///
+    /// 1. The externally-visible effects.
     #[inline]
     pub fn take(
         self
@@ -1225,6 +1519,13 @@ where
 }
 
 impl<Seal, Inner> XactSealed<Seal, Inner> {
+    /// Create an `XactSealed` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `seal`: The seal.
+    ///
+    /// - `inner`: The sealed object.
     #[inline]
     pub fn new(
         seal: Seal,
@@ -1236,16 +1537,27 @@ impl<Seal, Inner> XactSealed<Seal, Inner> {
         }
     }
 
+    /// Get the seal.
     #[inline]
     pub fn seal(&self) -> &Seal {
         &self.seal
     }
 
+    /// Get the sealed object.
     #[inline]
     pub fn inner(&self) -> &Inner {
         &self.inner
     }
 
+    /// Deconstruct an `XactSealed` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The seal.
+    ///
+    /// 1. The sealed object.
     #[inline]
     pub fn take(self) -> (Seal, Inner) {
         (self.seal, self.inner)
@@ -1253,6 +1565,13 @@ impl<Seal, Inner> XactSealed<Seal, Inner> {
 }
 
 impl<Effects> XactCommittedEffects<Effects> {
+    /// Create an `XactCommittedEffects` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `hard`: Whether the effect constraints are "hard" or "soft".
+    ///
+    /// - `effects`: The effect constraints.
     #[inline]
     pub fn new(
         hard: bool,
@@ -1264,16 +1583,27 @@ impl<Effects> XactCommittedEffects<Effects> {
         }
     }
 
+    /// Get whether the effect constraints are "hard" or "soft".
     #[inline]
     pub fn hard(&self) -> bool {
         self.hard
     }
 
+    /// Get the effect constraints.
     #[inline]
     pub fn effects(&self) -> &Effects {
         &self.effects
     }
 
+    /// Decompose an `XactCommittedEffects` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. Whether the effect constraints are "hard" or "soft".
+    ///
+    /// 1. The effect constraints.
     #[inline]
     pub fn take(self) -> (bool, Effects) {
         (self.hard, self.effects)
@@ -1285,6 +1615,13 @@ where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID
 {
+    /// Create an `XactNotify` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `hash`: The hash of the request.
+    ///
+    /// - `state`: The notification state.
     #[inline]
     pub fn new(
         hash: H,
@@ -1296,16 +1633,27 @@ where
         }
     }
 
+    /// Get the hash of the request.
     #[inline]
     pub fn hash(&self) -> &H {
         &self.hash
     }
 
+    /// Get the notification state.
     #[inline]
     pub fn state(&self) -> &XactNotifyState<RoundID, Res, Err> {
         &self.state
     }
 
+    /// Create an `XactNotify` from its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The hash of the request.
+    ///
+    /// 1. The notification state.
     #[inline]
     pub fn take(self) -> (H, XactNotifyState<RoundID, Res, Err>) {
         (self.hash, self.state)
@@ -1318,6 +1666,15 @@ where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID
 {
+    /// Create an `XactBatch` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `committed`: The committed requests.
+    ///
+    /// - `reqs`: The uncommitted requests.
+    ///
+    /// - `notifies`: The notifications.
     #[inline]
     pub fn new(
         committed: Vec<XactCommittedRound<RoundID, H, Seal, Payload, Effects>>,
@@ -1333,6 +1690,7 @@ where
         }
     }
 
+    /// Get the committed requests.
     #[inline]
     pub fn committed(
         &self
@@ -1340,6 +1698,7 @@ where
         &self.committed
     }
 
+    /// Get the uncommitted requests.
     #[inline]
     pub fn uncommitted(
         &self
@@ -1348,11 +1707,23 @@ where
         &self.reqs
     }
 
+    /// Get the notifications.
     #[inline]
     pub fn notifies(&self) -> &[XactNotify<RoundID, H, Res, Err>] {
         &self.notifies
     }
 
+    /// Create an `XactBatch` from its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The committed requests.
+    ///
+    /// 1. The uncommitted requests.
+    ///
+    /// 1. The notifications.
     #[inline]
     pub fn take(
         self
@@ -1371,6 +1742,15 @@ where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID
 {
+    /// Create an `XactHashBatch` from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `committed`: The committed requests.
+    ///
+    /// - `reqs`: The uncommitted requests.
+    ///
+    /// - `notifies`: The notifications.
     #[inline]
     pub fn new(
         committed: Vec<XactCommittedRound<RoundID, H, Seal, Payload, Effects>>,
@@ -1389,6 +1769,7 @@ where
         }
     }
 
+    /// Get the committed requests.
     #[inline]
     pub fn committed(
         &self
@@ -1396,6 +1777,7 @@ where
         &self.committed
     }
 
+    /// Get the uncommitted requests.
     #[inline]
     pub fn uncommitted(
         &self
@@ -1406,11 +1788,21 @@ where
         &self.reqs
     }
 
+    /// Get the notifications.
     #[inline]
     pub fn notifies(&self) -> &[XactNotify<RoundID, H, Res, Err>] {
         &self.notifies
     }
 
+    /// Create an `XactHashBatch` from its components.
+    ///
+    /// # Return Value
+    ///
+    /// 1. The committed requests.
+    ///
+    /// 1. The uncommitted requests.
+    ///
+    /// 1. The notifications.
     #[inline]
     pub fn take(
         self
@@ -1497,6 +1889,12 @@ where
     RoundID: Clone + From<u128> + Into<u128>
 {
     /// Create a new `XactLinPoint` from components.
+    ///
+    /// # Parameters
+    ///
+    /// - `round`: The round ID.
+    ///
+    /// - `idx`: The index within the round.
     #[inline]
     pub fn new(
         round: RoundID,
@@ -1521,6 +1919,14 @@ where
     }
 
     /// Deconstruct this `XactLinPoint` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The round ID.
+    ///
+    /// 1. The index within the round.
     #[inline]
     pub fn take(self) -> (RoundID, usize) {
         (self.round, self.idx as usize)
@@ -2053,7 +2459,7 @@ where
     EffectCodec: Encoder<Effect>,
     RoundID: Clone + From<u128> + Into<u128>
 {
-    // Generate a hash for an [XactUncommittedHashReq].
+    /// Generate a hash for an [`XactUncommittedHashReq`].
     pub fn hash(
         &mut self,
         req: &XactUncommittedHashReq<RoundID, H::HashID, Payload, Effect>
@@ -2090,7 +2496,7 @@ where
         }
     }
 
-    // Generate a hash for an [XactCommittedReq].
+    /// Generate a hash for an [`XactCommittedReq`].
     pub fn hash_committed(
         &mut self,
         req: &XactCommittedReq<Payload, Effect>

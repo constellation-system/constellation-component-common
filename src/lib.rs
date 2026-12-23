@@ -16,6 +16,32 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Mid-level abstractions for the Constellation distributed systems
+//! platform.
+//!
+//! This module provides tools for building the component layer of
+//! Constellation.  It provides the [`bus`] abstraction and two
+//! protocols used for communication between the various components.
+//!
+//! # The Bus Abstraction
+//!
+//! The [`bus`] abstraction represents the highest-level communication
+//! abstraction, which hides most of the detail of lower-level
+//! communications abstractions.
+//!
+//! # Protocols
+//!
+//! Message structures and codecs are provided for the following two
+//! protocols:
+//!
+//! - **Transaction Protocol** ([`xact`]): The protocol used to
+//!   communicate transactions and notifications between peers,
+//!   clients, and processors.
+//!
+//! - **Consensus Control Protocol** ([`consensus_ctl`]): The protocol
+//!   used to submit transactions to a consensus pool and receive
+//!   committed rounds.
+
 #![allow(clippy::redundant_field_names)]
 #![allow(clippy::too_many_arguments)]
 #![allow(clippy::type_complexity)]

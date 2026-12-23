@@ -16,6 +16,13 @@
 // License along with this program.  If not, see
 // <https://www.gnu.org/licenses/>.
 
+//! Consensus control protocol messages.
+//!
+//! This module defines the message structures for the consensus
+//! control protocol.  This is the communication layer between
+//! consensus pools and their consumers, permitting hashes to be
+//! submitted as requests and consensus rounds to be reported.
+
 use std::array::TryFromSliceError;
 use std::convert::Infallible;
 use std::convert::TryInto;
@@ -65,6 +72,9 @@ type ConsensusCtlSealHeaderPERCodec =
 type ConsensusCtlHeaderPERCodec =
     PERCodec<ConsensusCtlHeader, CONSENSUS_CTL_HEADER_BITS>;
 
+/// Consensus round message.
+///
+/// This notifies a peer of a consensus round.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ConsensusCtlRound<RoundID, H, Seal>
 where
@@ -78,6 +88,10 @@ where
     seals: Option<Vec<Seal>>
 }
 
+/// Consensus submit message.
+///
+/// This consists of a set of hashes representing operations, which
+/// are submitted to the consensus pool.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ConsensusCtlSubmit<H>
 where
@@ -86,15 +100,21 @@ where
 }
 
 // XXX this is temporary, because we can't do asymmetric buses yet.
+/// Consensus control message.
+///
+/// This will be removed in the future.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum ConsensusCtl<RoundID, H, Seal>
 where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID {
+    /// Consensus round message.
     Round(ConsensusCtlRound<RoundID, H, Seal>),
+    /// Consensus submit message.
     Submit(ConsensusCtlSubmit<H>)
 }
 
+/// Codec for [`ConsensusCtlSubmit`] messages.
 #[derive(Clone)]
 pub struct ConsensusCtlSubmitCodec<H>
 where
@@ -103,6 +123,7 @@ where
     hash: H
 }
 
+/// Codec for [`ConsensusCtlRound`] messages.
 #[derive(Clone)]
 pub struct ConsensusCtlRoundCodec<RoundID, H, Seal, SealCodec>
 where
@@ -116,6 +137,7 @@ where
     hash: H
 }
 
+/// Codec for [`ConsensusCtl`] messages.
 // XXX temporary because we can't do asymmetric buses yet.
 #[derive(Clone)]
 pub struct ConsensusCtlCodec<RoundID, H, Seal, SealCodec>
@@ -130,6 +152,7 @@ where
     hash: H
 }
 
+/// Errors that can occur encoding a [`ConsensusCtlSubmit`].
 #[derive(Debug)]
 pub enum ConsensusCtlSubmitEncodeError<Header> {
     /// Error occurred writing the header.
@@ -141,6 +164,7 @@ pub enum ConsensusCtlSubmitEncodeError<Header> {
     TooShort
 }
 
+/// Errors that can occur decoding a [`ConsensusCtlSubmit`].
 #[derive(Debug)]
 pub enum ConsensusCtlSubmitDecodeError<Header> {
     /// Error occurred reading the header.
@@ -157,6 +181,7 @@ pub enum ConsensusCtlSubmitDecodeError<Header> {
     TooShort
 }
 
+/// Errors that can occur encoding a [`ConsensusCtlRound`].
 #[derive(Debug)]
 pub enum ConsensusCtlRoundEncodeError<Header, Seal> {
     /// Error occurred writing the header.
@@ -173,6 +198,7 @@ pub enum ConsensusCtlRoundEncodeError<Header, Seal> {
     TooShort
 }
 
+/// Errors that can occur decoding a [`ConsensusCtlRound`].
 #[derive(Debug)]
 pub enum ConsensusCtlRoundDecodeError<Header, Seal> {
     /// Error occurred reading the header.
@@ -203,16 +229,27 @@ impl<H> ConsensusCtlSubmit<H>
 where
     H: HashID
 {
+    /// Create a `ConsensusCtlSubmit` message.
+    ///
+    /// # Parameters
+    ///
+    /// - `hashes`: The hashes to submit.
     #[inline]
     pub fn new(hashes: Vec<H>) -> Self {
         ConsensusCtlSubmit { hashes: hashes }
     }
 
+    /// Get the hashes being submitted.
     #[inline]
     pub fn hashes(&self) -> &[H] {
         &self.hashes
     }
 
+    /// Decompose a `ConsensusCtlSubmit` message into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns the hashes being submitted.
     #[inline]
     pub fn take(self) -> Vec<H> {
         self.hashes
@@ -224,6 +261,15 @@ where
     RoundID: Clone + From<u128> + Into<u128>,
     H: HashID
 {
+    /// Create a `ConsensusCtlRound` message from its components.
+    ///
+    /// # Parameters
+    ///
+    /// - `round`: The round ID being reported.
+    ///
+    /// - `hashes`: The hashes in the round.
+    ///
+    /// - `seals`: The consensus seals for the round.
     #[inline]
     pub fn new(
         round: RoundID,
@@ -237,21 +283,35 @@ where
         }
     }
 
+    /// Get the ID for the round.
     #[inline]
     pub fn round(&self) -> &RoundID {
         &self.round
     }
 
+    /// Get the hashes in the round.
     #[inline]
     pub fn hashes(&self) -> &[H] {
         &self.hashes
     }
 
+    /// Get the consensus seals for the round.
     #[inline]
     pub fn seals(&self) -> Option<&Vec<Seal>> {
         self.seals.as_ref()
     }
 
+    /// Decompose this `ConsensusCtlRound` into its components.
+    ///
+    /// # Return Value
+    ///
+    /// Returns a tuple consisting of the following:
+    ///
+    /// 1. The round ID being reported.
+    ///
+    /// 1. The hashes in the round.
+    ///
+    /// 1. The consensus seals for the round.
     #[inline]
     pub fn take(self) -> (RoundID, Vec<H>, Option<Vec<Seal>>) {
         (self.round, self.hashes, self.seals)
