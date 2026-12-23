@@ -51,20 +51,18 @@
 //! large-object protocol variant:
 //!
 //! - [`dispatch`]: Buses that use a
-//!   [`Dispatch`](constellation_streams::threads::dispatch::Dispatch)
-//!   instance to generate a new session for each unique counterparties
-//!   (principal) when the first channel-level session is fully
-//!   negotiated and authenticated.  Thereafter, any additional
-//!   channel-level sessions will transparently be added and managed
-//!   as options for sending and receiving messages.
+//!   [`Dispatch`](constellation_streams::threads::dispatch::Dispatch) instance
+//!   to generate a new session for each unique counterparties (principal) when
+//!   the first channel-level session is fully negotiated and authenticated.
+//!   Thereafter, any additional channel-level sessions will transparently be
+//!   added and managed as options for sending and receiving messages.
 //!
 //! - [`multicast`]: Buses that manage communication with a set of
-//!   counterparties, each of which may have multiple options for
-//!   sending and receiving messages.
-//!
-//! - [`unicast`]: Buses that manage communication with a single
-//!   counterparty, which may have multiple options for sending and
+//!   counterparties, each of which may have multiple options for sending and
 //!   receiving messages.
+//!
+//! - [`unicast`]: Buses that manage communication with a single counterparty,
+//!   which may have multiple options for sending and receiving messages.
 
 pub mod dispatch;
 pub mod multicast;

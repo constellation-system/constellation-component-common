@@ -261,8 +261,8 @@ where
     ///
     /// 1. The new `MulticastDatagramBusStarter`.
     ///
-    /// 1. The [`Notify`] to be used to alert the underlying thread of
-    ///    available messages.
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: MulticastDatagramBusConfig<
             Types::SessionPrin,
@@ -368,8 +368,8 @@ where
     ///
     /// 1. The new `MulticastLargeObjBusStarter`.
     ///
-    /// 1. The [`Notify`] to be used to alert the underlying thread of
-    ///    available messages.
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: MulticastLargeObjBusConfig<
             Types::SessionPrin,

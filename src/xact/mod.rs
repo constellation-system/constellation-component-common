@@ -28,13 +28,13 @@
 //! groups of objects:
 //!
 //! - **Uncommitted Requests**: Transaction requests that have not been
-//!   committed by the consensus pool.  This typically represents
-//!   requests submitted by a client, or requests sent to a processor
-//!   that do not require a consens
+//!   committed by the consensus pool.  This typically represents requests
+//!   submitted by a client, or requests sent to a processor that do not require
+//!   a consens
 //!
-//! - **Committed Requests**: Transaction requests that have been
-//!   committed by the consensus pool.  This typically represents
-//!   rounds that are being submitted to processors for processing.
+//! - **Committed Requests**: Transaction requests that have been committed by
+//!   the consensus pool.  This typically represents rounds that are being
+//!   submitted to processors for processing.
 //!
 //! - **Notifications**: Transaction status notifications.  Various
 //!   notifications about transaction status, sent to subscribers.
@@ -47,31 +47,30 @@
 //! Batches are represented by three types used by different roles in
 //! the Constellation system:
 //!
-//! - [`XactBlobBatch`]: A batch that represents requests as opaque
-//!   bytestrings.  This is used by peers, which do not need to
-//!   deseralize the contents (and indeed doing so would massively and
-//!   needlessly complicate the implementation, since the data format
-//!   is decided by the transaction processor).
+//! - [`XactBlobBatch`]: A batch that represents requests as opaque bytestrings.
+//!   This is used by peers, which do not need to deseralize the contents (and
+//!   indeed doing so would massively and needlessly complicate the
+//!   implementation, since the data format is decided by the transaction
+//!   processor).
 //!
-//! - [`XactHashBatch`]: A batch representation that includes the hash
-//!   of the serialized batch.  This is used by processors, which obtain
-//!   the hash as part of the deserialization process.
+//! - [`XactHashBatch`]: A batch representation that includes the hash of the
+//!   serialized batch.  This is used by processors, which obtain the hash as
+//!   part of the deserialization process.
 //!
-//! - [`XactBatch`]: A batch representation that does not include the
-//!   hash.  This is used by clients, which obtain the hash during the
-//!   serialization process.
+//! - [`XactBatch`]: A batch representation that does not include the hash.
+//!   This is used by clients, which obtain the hash during the serialization
+//!   process.
 //!
 //! ## Batch Component Representations
 //!
 //! The three batch components are represented by the following types:
 //!
-//! - Uncommitted requests are represented by [`XactUncommittedReq`]
-//!   or [`XactUncommittedHashReq`].
+//! - Uncommitted requests are represented by [`XactUncommittedReq`] or
+//!   [`XactUncommittedHashReq`].
 //!
-//! - Committed requests are represented by an [`XactSealed`],
-//!   containing the data for an uncommitted request together with a
-//!   consensus seal object. (Consensus seals are not presently
-//!   implemented).
+//! - Committed requests are represented by an [`XactSealed`], containing the
+//!   data for an uncommitted request together with a consensus seal object.
+//!   (Consensus seals are not presently implemented).
 //!
 //! - Notifications are represented by an [`XactNotify`] object.
 
@@ -566,7 +565,6 @@ where
     seal_codec: SealCodec,
     hash: H
 }
-
 
 /// A codec for [`XactSealed`]s that decodes the payload and effects.
 ///

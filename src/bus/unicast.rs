@@ -252,8 +252,8 @@ where
     ///
     /// 1. The new `UnicastDatagramBusStarter`.
     ///
-    /// 1. The [`Notify`] to be used to alert the underlying thread of
-    ///    available messages.
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: UnicastDatagramBusConfig<
             Types::SessionAuthConfig,
@@ -357,8 +357,8 @@ where
     ///
     /// 1. The new `UnicastLargeObjBusStarter`.
     ///
-    /// 1. The [`Notify`] to be used to alert the underlying thread of
-    ///    available messages.
+    /// 1. The [`Notify`] to be used to alert the underlying thread of available
+    ///    messages.
     pub fn create(
         config: UnicastLargeObjBusConfig<
             Types::HashConfig,

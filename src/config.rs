@@ -131,8 +131,8 @@ pub struct DispatchDatagramBusConfig<
 ///
 /// - `msg-auth`: Configuration for the message authenticator.
 ///
-/// - `large-obj-msg-authn`: Configuration for the large object
-///   protocol-level message authenticator
+/// - `large-obj-msg-authn`: Configuration for the large object protocol-level
+///   message authenticator
 ///
 /// - `hash`: Configuration for the hash algorithm.
 ///
@@ -238,8 +238,8 @@ pub struct MulticastDatagramBusConfig<
 ///
 /// - `self`: The party ID representing this node.
 ///
-/// - `large-obj-msg-authn`: Configuration for the large object
-///   protocol-level message authenticator
+/// - `large-obj-msg-authn`: Configuration for the large object protocol-level
+///   message authenticator
 ///
 /// - `hash`: Configuration for the hash algorithm.
 ///
@@ -342,8 +342,8 @@ pub struct UnicastDatagramBusConfig<
 ///
 /// The YAML format contains the following fields:
 ///
-/// - `large-obj-msg-authn`: Configuration for the large object
-///   protocol-level message authenticator
+/// - `large-obj-msg-authn`: Configuration for the large object protocol-level
+///   message authenticator
 ///
 /// - `hash`: Configuration for the hash algorithm.
 ///
@@ -403,8 +403,8 @@ pub struct UnicastLargeObjBusConfig<
 /// - `party`: The party name.
 ///
 /// - `frags`: The configuration for the
-///   [`Frags`](constellation_streams::frags::Frags) instance.  This
-///   field is optional.
+///   [`Frags`](constellation_streams::frags::Frags) instance.  This field is
+///   optional.
 ///
 /// Additionally, the YAML format incorporates fields from a [`PartyConfig`].
 #[derive(Clone, Debug, Deserialize, PartialEq, PartialOrd, Serialize)]
@@ -966,8 +966,7 @@ where
     ///
     /// 1. The party ID.
     ///
-    /// 1. The [`Frags`](constellation_streams::frags::Frags)
-    ///    configuration.
+    /// 1. The [`Frags`](constellation_streams::frags::Frags) configuration.
     ///
     /// 1. The party configuration.
     #[inline]

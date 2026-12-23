@@ -350,7 +350,7 @@ where
             Prin = Self::SessionPrin,
             AuthNMsg = Self::LargeObjAuthNMsg,
             SessionPrin = Self::SessionPrin
-                >;
+        >;
     /// Type of configuration objects for
     /// [`LargeObjMsgAuth`](UnicastLargeObjBusTypes::LargeObjMsgAuth).
     type LargeObjMsgAuthConfig: Send;
@@ -1245,7 +1245,7 @@ where
     /// Type of
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
-     type UDP: DatagramXfrmCreate<
+    type UDP: DatagramXfrmCreate<
             Addr = SocketAddr,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
@@ -1600,8 +1600,7 @@ where
     /// Type of message receivers.
     type Recv: 'static
         + Clone
-        + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg,
-                       RecvError = Self::RecvError>
+        + AuthNMsgRecv<Self::MsgPrin, Self::AuthNMsg, RecvError = Self::RecvError>
         + Send;
     /// Type trait for the dispatcher.
     type DispTypes: SessionDispatchTypes<

@@ -34,13 +34,11 @@
 //! Message structures and codecs are provided for the following two
 //! protocols:
 //!
-//! - **Transaction Protocol** ([`xact`]): The protocol used to
-//!   communicate transactions and notifications between peers,
-//!   clients, and processors.
+//! - **Transaction Protocol** ([`xact`]): The protocol used to communicate
+//!   transactions and notifications between peers, clients, and processors.
 //!
-//! - **Consensus Control Protocol** ([`consensus_ctl`]): The protocol
-//!   used to submit transactions to a consensus pool and receive
-//!   committed rounds.
+//! - **Consensus Control Protocol** ([`consensus_ctl`]): The protocol used to
+//!   submit transactions to a consensus pool and receive committed rounds.
 
 #![allow(clippy::redundant_field_names)]
 #![allow(clippy::too_many_arguments)]
