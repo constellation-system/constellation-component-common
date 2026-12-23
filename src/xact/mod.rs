@@ -57,8 +57,8 @@
 //!   serialized batch.  This is used by processors, which obtain the hash as
 //!   part of the deserialization process.
 //!
-//! - [`XactBatch`]: A batch representation that does not include the hash.
-//!   This is used by clients, which obtain the hash during the serialization
+//! - [`XactBatch`]: A batch representation that does not include the hash. This
+//!   is used by clients, which obtain the hash during the serialization
 //!   process.
 //!
 //! ## Batch Component Representations
