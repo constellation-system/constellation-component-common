@@ -99,7 +99,7 @@ where
     hashes: Vec<H>
 }
 
-// XXX this is temporary, because we can't do asymmetric buses yet.
+// ISSUE 12: this is temporary, because we can't do asymmetric buses yet.
 /// Consensus control message.
 ///
 /// This will be removed in the future.
@@ -138,7 +138,7 @@ where
 }
 
 /// Codec for [`ConsensusCtl`] messages.
-// XXX temporary because we can't do asymmetric buses yet.
+// ISSUE 12: temporary because we can't do asymmetric buses yet.
 #[derive(Clone)]
 pub struct ConsensusCtlCodec<RoundID, H, Seal, SealCodec>
 where

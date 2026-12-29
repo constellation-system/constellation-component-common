@@ -41,6 +41,7 @@ use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use constellation_auth::authn::MsgAuthNTypes;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::far::channels::CompoundFarChannels;
 use constellation_channels::far::types::CompoundFarChannelsDatagramDispatchTypes;
 use constellation_channels::far::types::CompoundFarChannelsLargeObjDispatchTypes;
@@ -52,8 +53,8 @@ use constellation_common::error::ErrorScope;
 use constellation_common::error::ScopedError;
 use constellation_common::error::WithMutexPoison;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
-use constellation_common::sync::NotifyFlag;
+use constellation_common::notify::Notify;
+use constellation_common::notify::NotifyFlag;
 use constellation_streams::config::DispatchConfig;
 use constellation_streams::config::LargeObjProtoConfig;
 use constellation_streams::large_obj::LargeObjMsg;
@@ -177,7 +178,7 @@ pub enum LargeObjDispatchError<Session, Stream, Hash, ProtoAuth, Auth, Proto> {
 pub struct DispatchDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     dispatch_config: DispatchConfig<Types::EpochsConfig>,
     auth_config: Types::MsgAuthConfig,
     starter: DispatchThreadStarter<
@@ -202,16 +203,13 @@ where
     >
 }
 
-// XXX These types should probably just go away, like they did for
-// poll thread and dispatch thread.
-
 /// Runtime presence of a dispatch datagram bus.
 ///
 /// This permits the underlying thread to be joined.
 pub struct DispatchDatagramBus<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     join_handle: JoinHandle<()>
@@ -224,7 +222,7 @@ where
 pub struct DispatchLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     dispatch_config: DispatchConfig<Types::EpochsConfig>,
     proto_config: LargeObjProtoConfig<
         Types::EncoderConfig,
@@ -259,7 +257,7 @@ where
 pub struct DispatchLargeObjBus<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     join_handle: JoinHandle<()>
@@ -268,7 +266,7 @@ where
 struct BusMsgAuthNTypes<Types, Ctx>
 where
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -276,7 +274,7 @@ where
 struct BusLargeObjTypes<Types, Ctx>
 where
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -285,7 +283,7 @@ struct DatagramDispatcher<Types, SessionDisp, Ctx>
 where
     SessionDisp: SessionDispatch<Types::DispTypes>,
     Types: DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     dispatch_config: DispatchConfig<Types::EpochsConfig>,
     auth_config: Types::MsgAuthConfig,
     session: SessionDisp
@@ -295,7 +293,7 @@ struct LargeObjDispatcher<Types, SessionDisp, Ctx>
 where
     SessionDisp: SessionDispatch<Types::DispTypes>,
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     session: SessionDisp,
     config: DispatchConfig<Types::EpochsConfig>,
     proto_config: LargeObjProtoConfig<
@@ -311,7 +309,7 @@ where
 impl<Types, Ctx> MsgAuthNTypes<Types::InMsg> for BusMsgAuthNTypes<Types, Ctx>
 where
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type DecodeError = <Types::Decoder as Decoder<Types::Wrapper>>::DecodeError;
@@ -327,7 +325,7 @@ impl<Types, Ctx> LargeObjProtoTypes<Types::InMsg, Types::OutMsg>
     for BusLargeObjTypes<Types, Ctx>
 where
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type AuthNMsg = Types::AuthNMsg;
@@ -374,7 +372,7 @@ impl<Types, SessionDisp, Ctx>
 where
     SessionDisp: SessionDispatch<Types::DispTypes>,
     Types: DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type DispatchError = DatagramDispatchError<
         SessionDisp::SessionError,
@@ -459,7 +457,7 @@ impl<Types, SessionDisp, Ctx>
 where
     SessionDisp: SessionDispatch<Types::DispTypes>,
     Types: DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type DispatchError = LargeObjDispatchError<
         SessionDisp::SessionError,
@@ -550,7 +548,7 @@ where
 impl<Types, Ctx> DispatchDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `DispatchDatagramBusStarter`.
     ///
@@ -658,7 +656,7 @@ where
 impl<Types, Ctx> DispatchDatagramBus<Types, Ctx>
 where
     Types: 'static + DispatchDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {
@@ -675,7 +673,7 @@ where
 impl<Types, Ctx> DispatchLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `DispatchLargeObjBusStarter`.
     ///
@@ -798,7 +796,7 @@ where
 impl<Types, Ctx> DispatchLargeObjBus<Types, Ctx>
 where
     Types: 'static + DispatchLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {

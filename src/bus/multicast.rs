@@ -38,15 +38,16 @@ use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use constellation_auth::authn::MsgAuthNTypes;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::far::types::CompoundFarChannelsDatagramMulticastPollTypes;
 use constellation_channels::far::types::CompoundFarChannelsLargeObjMulticastPollTypes;
 use constellation_channels::resolve::cache::NSNameCachesCtx;
 use constellation_common::codec::Decoder;
 use constellation_common::config::Create;
 use constellation_common::error::MutexPoison;
+use constellation_common::notify::Notify;
 use constellation_common::retry::Retry;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
 use constellation_streams::config::LargeObjProtoConfig;
 use constellation_streams::large_obj::LargeObjProto;
 use constellation_streams::large_obj::LargeObjProtoCreateError;
@@ -70,7 +71,7 @@ use crate::config::MulticastLargeObjBusConfig;
 pub struct MulticastDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     starter: PollThreadStarter<
         Ctx,
         CompoundFarChannelsDatagramMulticastPollTypes<
@@ -99,7 +100,7 @@ where
 pub struct MulticastDatagramBus<Types, Ctx>
 where
     Types: MulticastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     poll_join: JoinHandle<()>
@@ -112,7 +113,7 @@ where
 pub struct MulticastLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     starter: PollThreadStarter<
         Ctx,
         CompoundFarChannelsLargeObjMulticastPollTypes<
@@ -147,7 +148,7 @@ where
 pub struct MulticastLargeObjBus<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     poll_join: JoinHandle<()>
@@ -156,7 +157,7 @@ where
 struct BusMsgAuthNTypes<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -164,7 +165,7 @@ where
 struct BusLargeObjTypes<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -203,7 +204,7 @@ pub enum MulticastLargeObjBusCreateError<Hash, Auth, Proto, Parties> {
 impl<Types, Ctx> MsgAuthNTypes<Types::InMsg> for BusMsgAuthNTypes<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type DecodeError = <Types::Decoder as Decoder<Types::Wrapper>>::DecodeError;
@@ -219,7 +220,7 @@ impl<Types, Ctx> LargeObjProtoTypes<Types::InMsg, Types::OutMsg>
     for BusLargeObjTypes<Types, Ctx>
 where
     Types: MulticastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type AuthNMsg = Types::AuthNMsg;
@@ -245,7 +246,7 @@ where
 impl<Types, Ctx> MulticastDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `MulticastDatagramBusStarter`.
     ///
@@ -335,7 +336,7 @@ where
 impl<Types, Ctx> MulticastDatagramBus<Types, Ctx>
 where
     Types: 'static + MulticastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {
@@ -352,7 +353,7 @@ where
 impl<Types, Ctx> MulticastLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `MulticastLargeObjBusStarter`.
     ///
@@ -394,7 +395,7 @@ where
             hash_config,
             self_party
         ) = config.take();
-        // XXX this is a hacky and wrong way to set parties; it should
+        // ISSUE 13: this is a hacky and wrong way to set parties; it should
         // be done in the manager thread.
         let parties: Vec<(MulticastStreamIdx, Types::SessionPrin)> =
             poll_config
@@ -526,7 +527,7 @@ where
 impl<Types, Ctx> MulticastLargeObjBus<Types, Ctx>
 where
     Types: 'static + MulticastLargeObjBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {

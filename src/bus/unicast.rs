@@ -38,13 +38,14 @@ use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use constellation_auth::authn::MsgAuthNTypes;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::far::types::CompoundFarChannelsDatagramSelectorPollTypes;
 use constellation_channels::far::types::CompoundFarChannelsLargeObjSelectorPollTypes;
 use constellation_channels::resolve::cache::NSNameCachesCtx;
 use constellation_common::codec::Decoder;
 use constellation_common::config::Create;
+use constellation_common::notify::Notify;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
 use constellation_streams::config::LargeObjProtoConfig;
 use constellation_streams::large_obj::LargeObjProto;
 use constellation_streams::large_obj::LargeObjProtoCreateError;
@@ -67,7 +68,7 @@ use crate::config::UnicastLargeObjBusConfig;
 pub struct UnicastDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + UnicastDatagramBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     starter: PollThreadStarter<
         Ctx,
         CompoundFarChannelsDatagramSelectorPollTypes<
@@ -96,7 +97,7 @@ where
 pub struct UnicastDatagramBus<Types, Ctx>
 where
     Types: UnicastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     poll_join: JoinHandle<()>
@@ -109,7 +110,7 @@ where
 pub struct UnicastLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + UnicastLargeObjBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     starter: PollThreadStarter<
         Ctx,
         CompoundFarChannelsLargeObjSelectorPollTypes<
@@ -143,7 +144,7 @@ where
 pub struct UnicastLargeObjBus<Types, Ctx>
 where
     Types: UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>,
     poll_join: JoinHandle<()>
@@ -152,7 +153,7 @@ where
 struct BusMsgAuthNTypes<Types, Ctx>
 where
     Types: UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -160,7 +161,7 @@ where
 struct BusLargeObjTypes<Types, Ctx>
 where
     Types: UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send {
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send {
     types: PhantomData<Types>,
     ctx: PhantomData<Ctx>
 }
@@ -194,7 +195,7 @@ pub enum UnicastLargeObjBusCreateError<Hash, Auth, Proto> {
 impl<Types, Ctx> MsgAuthNTypes<Types::InMsg> for BusMsgAuthNTypes<Types, Ctx>
 where
     Types: UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type DecodeError = <Types::Decoder as Decoder<Types::Wrapper>>::DecodeError;
@@ -210,7 +211,7 @@ impl<Types, Ctx> LargeObjProtoTypes<Types::InMsg, Types::OutMsg>
     for BusLargeObjTypes<Types, Ctx>
 where
     Types: UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     type AuthNError = Types::MsgAuthError;
     type AuthNMsg = Types::AuthNMsg;
@@ -236,7 +237,7 @@ where
 impl<Types, Ctx> UnicastDatagramBusStarter<Types, Ctx>
 where
     Types: 'static + UnicastDatagramBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `UnicastDatagramBusStarter`.
     ///
@@ -324,7 +325,7 @@ where
 impl<Types, Ctx> UnicastDatagramBus<Types, Ctx>
 where
     Types: 'static + UnicastDatagramBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {
@@ -341,7 +342,7 @@ where
 impl<Types, Ctx> UnicastLargeObjBusStarter<Types, Ctx>
 where
     Types: 'static + UnicastLargeObjBusTypes<Ctx> + Send,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Create a `UnicastLargeObjBusStarter`.
     ///
@@ -474,7 +475,7 @@ where
 impl<Types, Ctx> UnicastLargeObjBus<Types, Ctx>
 where
     Types: 'static + UnicastLargeObjBusTypes<Ctx>,
-    Ctx: 'static + NSNameCachesCtx + Send
+    Ctx: 'static + NSNameCachesCtx + UnsafeModeCtx + Send
 {
     /// Join the underlying thread.
     pub fn cleanup(self) {

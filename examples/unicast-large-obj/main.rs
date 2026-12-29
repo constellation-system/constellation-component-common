@@ -33,6 +33,7 @@ use constellation_auth::authn::BasicAuthNed;
 use constellation_auth::authn::PassthruMsgAuthN;
 use constellation_auth::authn::basic::BasicAuthN;
 use constellation_auth::config::BasicAuthNConfig;
+use constellation_channels::channels::UnsafeModeCtx;
 use constellation_channels::config::CompoundFarChannelXfrmPeerAddr;
 use constellation_channels::config::CompoundFarEndpoint;
 use constellation_channels::config::ResolverConfig;
@@ -54,7 +55,7 @@ use constellation_common::net::PassthruDatagramXfrm;
 use constellation_common::net::PassthruDatagramXfrmParam;
 use constellation_common::retry::Retry;
 use constellation_common::shutdown::ShutdownFlag;
-use constellation_common::sync::Notify;
+use constellation_common::notify::Notify;
 use constellation_common::unix::UnixSocketPath;
 use constellation_component_common::bus::types::UnicastLargeObjBusTypes;
 use constellation_component_common::bus::unicast::UnicastLargeObjBusStarter;
@@ -113,6 +114,12 @@ enum LargeObjMsgsErr<Encode> {
 
 struct ExampleServerBusTypes;
 struct ExampleClientBusTypes;
+
+impl UnsafeModeCtx for ExampleCtx {
+    fn unsafe_mode(&self) -> bool {
+        true
+    }
+}
 
 impl LargeObjMsgs<SHA3Algo, Vec<u8>> for ExampleClientMsgs {
     type AddMsgsError<Encode>
