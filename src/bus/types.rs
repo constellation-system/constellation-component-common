@@ -76,9 +76,6 @@ use constellation_streams::stream::RefCellStreamError;
 use constellation_streams::threads::dispatch::DispatchThreadCtx;
 use constellation_streams::threads::poll::PollThreadCtx;
 
-// XXX Refactor to remove the stream instance from AuthNChan, then we
-// can get rid of a lot of the stray types in here.
-
 /// Type trait for unicast datagram bus types.
 ///
 /// # Type Parameters
@@ -225,7 +222,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -241,7 +239,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
@@ -505,7 +504,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -521,7 +521,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
@@ -721,7 +722,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -737,7 +739,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
@@ -1002,7 +1005,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -1018,7 +1022,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
@@ -1230,7 +1235,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -1246,7 +1252,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
@@ -1527,7 +1534,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// Unix sockets.
     type Unix: DatagramXfrmCreate<
-            Addr = UnixSocketPath,
+            Config = UnixSocketPath,
+            CreateError = Infallible,
             CreateParam = Self::UnixConfig,
             Error = Self::UnixError,
             PeerAddr = UnixSocketPath,
@@ -1543,7 +1551,8 @@ where
     /// [`DatagramXfrm`](constellation_common::net::DatagramXfrm)s for
     /// UDP sockets.
     type UDP: DatagramXfrmCreate<
-            Addr = SocketAddr,
+            Config = SocketAddr,
+            CreateError = Infallible,
             CreateParam = Self::UDPConfig,
             Error = Self::UDPError,
             PeerAddr = SocketAddr,
